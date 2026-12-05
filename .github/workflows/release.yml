@@ -1,0 +1,64 @@
+name: release
+
+# 打 v* 标签时自动构建并发布 Release（附带 jar），也可以在 Actions 页面手动触发。
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: '要发布到的已存在标签，例如 v1.0.0'
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 安装 JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: 安装 Gradle 8.1.1
+        uses: gradle/actions/setup-gradle@v3
+        with:
+          gradle-version: '8.1.1'
+
+      - name: 构建模组
+        run: gradle build --no-daemon --stacktrace
+
+      - name: 列出产物
+        run: ls -lh build/libs/
+
+      - name: 发布 Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.event.inputs.tag || github.ref_name }}
+          name: 红石电路板 1.0.0（Forge 1.20.1）
+          body: |
+            把一整套红石逻辑电路做进一块 2×2 方块大的电路板里。
+
+            ### 安装
+            1. Minecraft **1.20.1** + Forge **47.x**
+            2. 把 `circuit_board-1.0.0.jar` 放进 `.minecraft/mods/`
+
+            ### 内容
+            - **电路板**：占 2×2 方块，点地面平放、点墙竖贴，空手右键打开面板
+            - **逻辑门与零件（15 种）**：与门、或门、与非门、或非门、异或门、同或门、
+              非门、电容、二极管、三极管、电阻、开关、延迟器、计时器，以及电线、跳线、飞线、复制电路板
+            - **针脚**：线路画到板边自动长针脚，既能输入也能输出，板子自己判方向
+            - **接线**：电线接普通方块时自动装接线端子，有电就朝四周发 15 级红石信号
+            - **复制**：蹲下右键画好的板子，复制出「N号电路板复制品M」
+
+            ### 说明
+            原工程 [xiaoshi54188/circuit-board](https://github.com/xiaoshi54188/circuit-board)
+            是 NeoForge 1.21.1 版本，本仓库是按 Forge 1.20.1 的 API 重写的移植版。
+          files: build/libs/*.jar
+          fail_on_unmatched_files: true
