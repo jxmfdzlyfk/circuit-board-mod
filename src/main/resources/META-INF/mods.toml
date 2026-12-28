@@ -4,7 +4,7 @@ license="MIT"
 
 [[mods]]
 modId="circuit_board"
-version="1.0.0"
+version="1.0.1"
 displayName="红石电路板"
 authors="xiaoshi54188"
 description='''红石电路板：在 2x2 的板子上铺红石线路、插电容 / 二极管 / 三极管 / 非门 / 各种逻辑门等零件，板边会长出又进又出的针脚，还能用电线连到别的电路板或红石线路，蹲下用复制电路板可以整块复制。'''
