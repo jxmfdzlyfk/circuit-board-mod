@@ -487,7 +487,7 @@ public final class LinkSupport {
             while (cap < expected * 4 && cap < (1 << 20)) {
                 cap <<= 1;
             }
-            if (cap != keys.length) {
+            if (cap != keys.length || keys == null) {
                 keys = new long[cap];
                 values = new int[cap];
                 mask = cap - 1;
