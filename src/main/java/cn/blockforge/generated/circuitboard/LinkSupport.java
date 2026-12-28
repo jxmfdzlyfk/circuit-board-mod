@@ -1,9 +1,7 @@
 package cn.blockforge.generated.circuitboard;
 
-import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import net.minecraft.core.BlockPos;
@@ -242,10 +240,18 @@ public final class LinkSupport {
         return best;
     }
 
+    /** 顺着一条红石粉走一圈用的草稿队列 / 已访问集合（反复用，不每次新开，GC 压力小）。 */
+    private static final ThreadLocal<java.util.ArrayDeque<BlockPos>> DUST_QUEUE =
+            ThreadLocal.withInitial(java.util.ArrayDeque::new);
+    private static final ThreadLocal<java.util.Set<Long>> DUST_SEEN =
+            ThreadLocal.withInitial(java.util.HashSet::new);
+
     /** 顺着一条红石粉走一圈，看这条线上有没有真正的电源（自己这串线的端子不算）。 */
     private static int dustLinePower(Level level, BlockPos start, Set<Long> ignore) {
-        ArrayDeque<BlockPos> queue = new ArrayDeque<>();
-        Set<Long> seen = new HashSet<>();
+        java.util.ArrayDeque<BlockPos> queue = DUST_QUEUE.get();
+        java.util.Set<Long> seen = DUST_SEEN.get();
+        queue.clear();
+        seen.clear();
         queue.add(start);
         seen.add(start.asLong());
         int best = 0;
@@ -281,6 +287,12 @@ public final class LinkSupport {
 
     // ------------------------------------------------------------------ 一串线
 
+    /** 找一串线上所有端子用的草稿（反复用，不每次新开）。 */
+    private static final ThreadLocal<java.util.Set<Long>> NETWORK_SEEN =
+            ThreadLocal.withInitial(java.util.HashSet::new);
+    private static final ThreadLocal<java.util.ArrayDeque<BlockPos>> NETWORK_QUEUE =
+            ThreadLocal.withInitial(java.util.ArrayDeque::new);
+
     /**
      * 从 start 出发，把「这一整串线」上所有的端子都找出来填进 out。
      *
@@ -294,8 +306,10 @@ public final class LinkSupport {
         if (!(level.getBlockEntity(start) instanceof WireTerminalBlockEntity)) {
             return;
         }
-        Set<Long> seen = new HashSet<>();
-        ArrayDeque<BlockPos> queue = new ArrayDeque<>();
+        java.util.Set<Long> seen = NETWORK_SEEN.get();
+        java.util.ArrayDeque<BlockPos> queue = NETWORK_QUEUE.get();
+        seen.clear();
+        queue.clear();
         seen.add(start.asLong());
         out.add(start);
         queue.add(start);
@@ -376,15 +390,17 @@ public final class LinkSupport {
                 return Power.OFF;
             }
         }
-        Set<Long> ignore = new HashSet<>(Math.max(4, n * 2));
+        // 草稿表反复用：整串线上每个端子共用一张，避免每次 measure 都新开 long[]/int[]（GC 压力）
+        PowerCache cache = MEASURE_CACHE.get();
+        cache.reset(n);
+        Set<Long> ignore = MEASURE_IGNORE.get();
+        ignore.clear();
         for (int i = 0; i < n; i++) {
             ignore.add(component.get(i).getBlockPos().asLong());
         }
         boolean on = false;
         boolean external = false;
         boolean poll = false;
-        // 整串线就一个端子的时候没有「同一个位置读两次」的机会，表都不用开
-        PowerCache cache = n > 1 ? new PowerCache(n) : null;
         for (int i = 0; i < n; i++) {
             WireTerminalBlockEntity terminal = component.get(i);
             // 板子送电的端子：电由那几根针脚决定（它旁边的东西变化不会给我们方块更新，所以得轮询）
@@ -428,13 +444,15 @@ public final class LinkSupport {
         return new Power(on, external, poll);
     }
 
+    /** measure 用的草稿查表（反复用，不每次新开）。 */
+    private static final ThreadLocal<PowerCache> MEASURE_CACHE = ThreadLocal.withInitial(() -> new PowerCache(64));
+    /** measure 用的 ignore 集合（反复用，不每次新开 HashSet）。 */
+    private static final ThreadLocal<java.util.HashSet<Long>> MEASURE_IGNORE = ThreadLocal.withInitial(java.util.HashSet::new);
+
     /**
-     * 读一格方块「外面送进来多少电」，一次算电里读过的直接查表（{@code cache} 是空的就现读）。
+     * 读一格方块「外面送进来多少电」，一次算电里读过的直接查表（{@code cache} 永远非空）。
      */
     private static int read(Level level, BlockPos pos, PowerCache cache, Set<Long> ignore) {
-        if (cache == null) {
-            return externalPower(level, pos, ignore);
-        }
         int signal = cache.get(pos);
         if (signal < 0) {
             signal = externalPower(level, pos, ignore);
@@ -448,24 +466,34 @@ public final class LinkSupport {
      *
      * <p>用数组自己开一张表（不开 HashMap）：这里一格位置对应一个 0~15 的数、数量又不多，
      * 查表是几个数组访问的事，不用担心装箱和 GC。{@code values} 里的 -1 表示这一格还没读过。</p>
+     *
+     * <p>这张表是<b>反复用</b>的（见 {@link #MEASURE_CACHE}）：每次算电前 {@link #reset} 清空，
+     * 容量不够就自动扩，不再每次新开。</p>
      */
     private static final class PowerCache {
-        private final long[] keys;
-        private final int[] values;
-        private final int mask;
+        private long[] keys;
+        private int[] values;
+        private int mask;
         /** 已经记了几格（到表的一半就停止再记，保证永远有空位可以停）。 */
         private int size;
 
         PowerCache(int expected) {
-            int cap = 8;
-            // 装到四分之一满就够了：探起来最多一步两步，不会连成一片
+            reset(expected);
+        }
+
+        /** 清空内容；容量不够就扩到 {@code expected} 的 4 倍（装到四分之一满，探起来最多一两步）。 */
+        void reset(int expected) {
+            int cap = keys == null ? 8 : keys.length;
             while (cap < expected * 4 && cap < (1 << 20)) {
                 cap <<= 1;
             }
-            keys = new long[cap];
-            values = new int[cap];
-            Arrays.fill(values, -1);
-            mask = cap - 1;
+            if (cap != keys.length) {
+                keys = new long[cap];
+                values = new int[cap];
+                mask = cap - 1;
+            }
+            java.util.Arrays.fill(values, -1);
+            size = 0;
         }
 
         /** 这一格这次算过了吗：算过返回结果（0~15），没算过返回 -1。 */

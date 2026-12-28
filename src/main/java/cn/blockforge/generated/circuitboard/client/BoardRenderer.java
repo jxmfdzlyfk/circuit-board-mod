@@ -58,10 +58,24 @@ public class BoardRenderer implements BlockEntityRenderer<CircuitBoardBlockEntit
     public BoardRenderer(BlockEntityRendererProvider.Context context) {
     }
 
+    /**
+     * 电路板里的针脚、零件和电线可能拉到 32 格以外，所以不能因为这块板子自己不在画面里就不画。
+     * 没有 Sodium 时这条不起作用；开了 Sodium 后它的区块实体渲染管理器默认会让
+     * {@code shouldRenderOffScreen} 返回 {@code false}，不重写的话板子会直接消失。
+     */
+    @Override
+    public boolean shouldRenderOffScreen(CircuitBoardBlockEntity board) {
+        return true;
+    }
+
     // 下面这些小数组是画图用的临时草稿纸：每帧都会用到很多次，新开数组会让 GC 一直忙。
     // 1.21.1 是「取完数据当场就画」，画完就还回去，所以这些草稿可以放心复用。
     private final float[] scratchFrom = new float[3];
     private final float[] scratchTo = new float[3];
+    /** 画图时反复用的两个 6 维立方体草稿（针脚 / 铜边 / 零件 / 电线 / 飞线共用），
+     *  避免每帧、每根线都新开 float[6]，GC 压力一大优化模组（Sodium 等）的帧时间就被拖长了。 */
+    private final float[] cuboidA = new float[6];
+    private final float[] cuboidB = new float[6];
 
     @Override
     public void render(CircuitBoardBlockEntity board, float partialTick, PoseStack pose, MultiBufferSource buffer,
@@ -88,6 +102,8 @@ public class BoardRenderer implements BlockEntityRenderer<CircuitBoardBlockEntit
         // 电线只有主方块画一次，免得画四遍
         state.wireCount = 0;
         state.flyCount = 0;
+        float[] from = this.cuboidA;
+        float[] to = this.cuboidB;
         if (part == BoardPart.NW) {
             BlockPos origin = board.getBlockPos();
             BlockPos masterPos = board.masterPos();
@@ -95,8 +111,8 @@ public class BoardRenderer implements BlockEntityRenderer<CircuitBoardBlockEntit
             state.ensureFlies(board.flies().size());
             int index = 0;
             for (CircuitBoardBlockEntity.WireLink wire : board.wires()) {
-                float[] from = BoardData.pinCentre(wire.pin(), scratchFrom);
-                BoardData.localToWorld(facing, from[0], from[1], from[2], from);
+                float[] pinFrom = BoardData.pinCentre(wire.pin(), scratchFrom);
+                BoardData.localToWorld(facing, pinFrom[0], pinFrom[1], pinFrom[2], pinFrom);
                 BlockPos delta = wire.target().subtract(origin);
                 float toX;
                 float toY;
@@ -122,9 +138,9 @@ public class BoardRenderer implements BlockEntityRenderer<CircuitBoardBlockEntit
                     }
                 }
                 int base = state.wireCount * 8;
-                state.wires[base] = from[0];
-                state.wires[base + 1] = from[1];
-                state.wires[base + 2] = from[2];
+                state.wires[base] = pinFrom[0];
+                state.wires[base + 1] = pinFrom[1];
+                state.wires[base + 2] = pinFrom[2];
                 state.wires[base + 3] = toX;
                 state.wires[base + 4] = toY;
                 state.wires[base + 5] = toZ;
@@ -139,17 +155,17 @@ public class BoardRenderer implements BlockEntityRenderer<CircuitBoardBlockEntit
             // 飞线也是主方块画一次：从板子这头拱到那头
             int flyIndex = 0;
             for (CircuitBoardBlockEntity.FlyLink fly : board.flies()) {
-                float[] from = flyPoint(fly.a(), scratchFrom);
-                BoardData.localToWorld(facing, from[0], from[1], from[2], from);
-                float[] to = flyPoint(fly.b(), scratchTo);
-                BoardData.localToWorld(facing, to[0], to[1], to[2], to);
+                float[] flyFrom = flyPoint(fly.a(), from);
+                BoardData.localToWorld(facing, flyFrom[0], flyFrom[1], flyFrom[2], flyFrom);
+                float[] flyTo = flyPoint(fly.b(), to);
+                BoardData.localToWorld(facing, flyTo[0], flyTo[1], flyTo[2], flyTo);
                 int base = state.flyCount * 6;
-                state.flies[base] = from[0];
-                state.flies[base + 1] = from[1];
-                state.flies[base + 2] = from[2];
-                state.flies[base + 3] = to[0];
-                state.flies[base + 4] = to[1];
-                state.flies[base + 5] = to[2];
+                state.flies[base] = flyFrom[0];
+                state.flies[base + 1] = flyFrom[1];
+                state.flies[base + 2] = flyFrom[2];
+                state.flies[base + 3] = flyTo[0];
+                state.flies[base + 4] = flyTo[1];
+                state.flies[base + 5] = flyTo[2];
                 state.flyOn[state.flyCount] = board.isFlyPowered(flyIndex);
                 state.flyCount++;
                 flyIndex++;
@@ -168,7 +184,7 @@ public class BoardRenderer implements BlockEntityRenderer<CircuitBoardBlockEntit
     }
 
     /** 真正把几何写进顶点缓冲。 */
-    private static void draw(BoardRenderState state, PoseStack pose, VertexConsumer vertices) {
+    private void draw(BoardRenderState state, PoseStack pose, VertexConsumer vertices) {
         BoardPart part = BoardPart.of(state.part);
         Direction facing = Direction.values()[Math.max(0, Math.min(5, state.facing))];
         // 这一块在板子里的位置：所有几何先在板子坐标里算，最后减掉它再按朝向转
@@ -185,8 +201,8 @@ public class BoardRenderer implements BlockEntityRenderer<CircuitBoardBlockEntit
         if (anyPin) {
             {
             PoseStack.Pose pose2 = pose.last();
-                float[] local = new float[6];
-                float[] world = new float[6];
+                float[] local = this.cuboidA;
+                float[] world = this.cuboidB;
                 for (int pin = 0; pin < BoardData.PIN_COUNT; pin++) {
                     if (!state.pins[pin]) {
                         continue;
@@ -204,8 +220,8 @@ public class BoardRenderer implements BlockEntityRenderer<CircuitBoardBlockEntit
         // 板子自己那一圈铜边（原来在方块模型里，现在模型只管薄板，边框画在这里才跟得上朝向）
         {
             PoseStack.Pose pose2 = pose.last();
-            float[] local = new float[6];
-            float[] world = new float[6];
+            float[] local = this.cuboidA;
+            float[] world = this.cuboidB;
             float edge = 1.0F / 16.0F;
             float far = BoardData.BOARD_BLOCKS;
             float y0 = BoardData.PLATE_TOP;
@@ -262,7 +278,7 @@ public class BoardRenderer implements BlockEntityRenderer<CircuitBoardBlockEntit
                 // 注意：这个画图的回调是晚一帧才真的跑的，所以草稿数组必须是这里自己新开的，
                 // 不能跟别的板子共用（否则所有零件都会画成最后一块的样子）
                 float[][] boxes = {new float[6], new float[6], new float[6]};
-                float[] world = new float[6];
+                float[] world = this.cuboidB;
                 for (int cell = 0; cell < BoardData.CELL_COUNT; cell++) {
                     if (BoardData.colOf(cell) / 8 != part.dx() || BoardData.rowOf(cell) / 8 != part.dz()) {
                         continue;

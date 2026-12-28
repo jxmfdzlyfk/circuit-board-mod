@@ -160,6 +160,10 @@ public class CircuitBoardBlockEntity extends BlockEntity {
     private boolean[] inputBuf = new boolean[BoardData.PIN_COUNT];
     /** 读输入时「这条红石粉是不是板子自己在供电」的小本子，每 tick 清一次反复用。 */
     private final Map<Long, Boolean> dustCache = new HashMap<>();
+    /** 顺着红石粉走一圈用的草稿队列 / 已访问集合，反复用，不在每 tick 里新开（给 GC 减压）。 */
+    private final ArrayDeque<BlockPos> dustQueue = new ArrayDeque<>();
+    private final Set<Long> dustSeen = new HashSet<>();
+    private final List<Long> dustLine = new ArrayList<>();
     /** 「板子正在往外送电的那些方块」的草稿表，够用就一直用这一张。 */
     private long[] drivenBuf = new long[BoardData.PIN_COUNT * 2 + 16];
     /** {@link #drivenBuf} 这一 tick 实际填了几格（表是复用的，尾巴上留着上一轮的旧值）。 */
@@ -1445,9 +1449,12 @@ public class CircuitBoardBlockEntity extends BlockEntity {
 
     /** 顺着红石粉走一圈，看看这条线上有没有一格是板子自己在驱动的。 */
     private boolean dustLineDriven(BlockPos start, long[] driven, Map<Long, Boolean> dustCache) {
-        ArrayDeque<BlockPos> queue = new ArrayDeque<>();
-        Set<Long> seen = new HashSet<>();
-        List<Long> line = new ArrayList<>();
+        ArrayDeque<BlockPos> queue = this.dustQueue;
+        Set<Long> seen = this.dustSeen;
+        List<Long> line = this.dustLine;
+        queue.clear();
+        seen.clear();
+        line.clear();
         queue.add(start);
         seen.add(start.asLong());
         line.add(start.asLong());

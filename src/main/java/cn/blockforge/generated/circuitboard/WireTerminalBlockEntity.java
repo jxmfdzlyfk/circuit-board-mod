@@ -654,9 +654,11 @@ public class WireTerminalBlockEntity extends BlockEntity {
         if (networkTerminals != null && networkVersion == version) {
             return networkTerminals;
         }
-        List<BlockPos> nodes = new ArrayList<>(4);
+        // 用线程级草稿，不在每次缓存过期时都新开 ArrayList（GC 压力）
+        List<BlockPos> nodes = TERMINAL_NODES.get();
         LinkSupport.collectNetwork(level, worldPosition, nodes);
-        List<WireTerminalBlockEntity> found = new ArrayList<>(nodes.size());
+        List<WireTerminalBlockEntity> found = TERMINAL_FOUND.get();
+        found.clear();
         for (int i = 0, n = nodes.size(); i < n; i++) {
             if (level.getBlockEntity(nodes.get(i)) instanceof WireTerminalBlockEntity terminal) {
                 found.add(terminal);
@@ -675,6 +677,11 @@ public class WireTerminalBlockEntity extends BlockEntity {
         }
         return found;
     }
+
+    /** 线程级草稿：找一串线上的所有端子时反复用，不每次新开 ArrayList。 */
+    private static final ThreadLocal<List<BlockPos>> TERMINAL_NODES = ThreadLocal.withInitial(() -> new ArrayList<>(4));
+    private static final ThreadLocal<List<WireTerminalBlockEntity>> TERMINAL_FOUND =
+            ThreadLocal.withInitial(ArrayList::new);
 
     /**
      * 把算出来的结果落到自己身上；真变了才去惊动旁边（红石灯就是靠这个亮 / 灭的）。
