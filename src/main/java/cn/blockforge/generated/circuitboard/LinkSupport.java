@@ -478,16 +478,25 @@ public final class LinkSupport {
         private int size;
 
         PowerCache(int expected) {
-            reset(expected);
+            // 直接初始化，避免 reset() 里 keys.length 在 keys 为 null 时触发 NPE
+            int cap = 8;
+            while (cap < expected * 4 && cap < (1 << 20)) {
+                cap <<= 1;
+            }
+            keys = new long[cap];
+            values = new int[cap];
+            mask = cap - 1;
+            java.util.Arrays.fill(values, -1);
+            size = 0;
         }
 
         /** 清空内容；容量不够就扩到 {@code expected} 的 4 倍（装到四分之一满，探起来最多一两步）。 */
         void reset(int expected) {
-            int cap = keys == null ? 8 : keys.length;
+            int cap = keys.length;
             while (cap < expected * 4 && cap < (1 << 20)) {
                 cap <<= 1;
             }
-            if (cap != keys.length || keys == null) {
+            if (cap != keys.length) {
                 keys = new long[cap];
                 values = new int[cap];
                 mask = cap - 1;
