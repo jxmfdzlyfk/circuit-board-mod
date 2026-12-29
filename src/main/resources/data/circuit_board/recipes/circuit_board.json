@@ -14,8 +14,5 @@
       "item": "minecraft:gold_nugget"
     }
   },
-  "result": {
-    "count": 1,
-    "id": "circuit_board:circuit_board"
-  }
+  "result": "circuit_board:circuit_board"
 }

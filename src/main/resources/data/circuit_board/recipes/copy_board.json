@@ -17,8 +17,5 @@
       "item": "circuit_board:circuit_board"
     }
   },
-  "result": {
-    "count": 1,
-    "id": "circuit_board:copy_board"
-  }
+  "result": "circuit_board:copy_board"
 }

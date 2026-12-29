@@ -14,8 +14,5 @@
       "item": "circuit_board:copper_wire"
     }
   },
-  "result": {
-    "count": 2,
-    "id": "circuit_board:fly_wire"
-  }
+  "result": "circuit_board:fly_wire"
 }

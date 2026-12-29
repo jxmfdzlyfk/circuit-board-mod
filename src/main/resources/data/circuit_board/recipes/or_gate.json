@@ -17,8 +17,5 @@
       "item": "minecraft:redstone"
     }
   },
-  "result": {
-    "count": 1,
-    "id": "circuit_board:or_gate"
-  }
+  "result": "circuit_board:or_gate"
 }

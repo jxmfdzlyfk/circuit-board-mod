@@ -13,8 +13,5 @@
       "item": "minecraft:gold_nugget"
     }
   },
-  "result": {
-    "count": 3,
-    "id": "circuit_board:resistor"
-  }
+  "result": "circuit_board:resistor"
 }

@@ -14,8 +14,5 @@
       "item": "minecraft:iron_nugget"
     }
   },
-  "result": {
-    "count": 2,
-    "id": "circuit_board:jumper"
-  }
+  "result": "circuit_board:jumper"
 }

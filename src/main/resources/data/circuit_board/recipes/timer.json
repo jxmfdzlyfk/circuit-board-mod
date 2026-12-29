@@ -17,8 +17,5 @@
       "item": "minecraft:quartz"
     }
   },
-  "result": {
-    "count": 1,
-    "id": "circuit_board:timer"
-  }
+  "result": "circuit_board:timer"
 }

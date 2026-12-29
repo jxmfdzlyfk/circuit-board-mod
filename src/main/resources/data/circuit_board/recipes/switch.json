@@ -17,8 +17,5 @@
       "item": "minecraft:lever"
     }
   },
-  "result": {
-    "count": 1,
-    "id": "circuit_board:switch"
-  }
+  "result": "circuit_board:switch"
 }

@@ -20,8 +20,5 @@
       "item": "minecraft:quartz"
     }
   },
-  "result": {
-    "count": 1,
-    "id": "circuit_board:xnor_gate"
-  }
+  "result": "circuit_board:xnor_gate"
 }
