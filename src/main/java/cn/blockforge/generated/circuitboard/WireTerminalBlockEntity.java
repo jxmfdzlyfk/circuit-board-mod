@@ -73,8 +73,10 @@ public class WireTerminalBlockEntity extends BlockEntity {
 
     /** 单向电线的那一头可能在 32 格外，收不到方块更新，隔这么久自己补算一次（tick）。 */
     private static final int REMOTE_POLL_TICKS = 2;
-    /** 光靠方块更新可能会漏掉个别情况，隔这么久保险重算一次（tick）。 */
-    private static final int SAFETY_REFRESH_TICKS = 20;
+    /** 光靠方块更新可能会漏掉个别情况，隔这么久保险重算一次（tick）。
+     *  从 20 降到 5：2 号区块那种「拉杆按了但没人触发方块更新」的情况最多 5 tick 就能追上，
+     *  之前 20 tick 玩家按拉杆的时候红石灯根本没亮。 */
+    private static final int SAFETY_REFRESH_TICKS = 5;
 
     private int mode = MODE_NONE;
     /** 板子模式：供电的电路板（主方块位置）——这是 {@link #drives} 里第一根针脚的副本，老存档要用。 */

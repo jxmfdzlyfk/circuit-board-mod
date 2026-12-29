@@ -102,8 +102,8 @@ public class BoardRenderer implements BlockEntityRenderer<CircuitBoardBlockEntit
         // 电线只有主方块画一次，免得画四遍
         state.wireCount = 0;
         state.flyCount = 0;
-        float[] from = this.cuboidA;
-        float[] to = this.cuboidB;
+        float[] from = this.scratchFrom;
+        float[] to = this.scratchTo;
         if (part == BoardPart.NW) {
             BlockPos origin = board.getBlockPos();
             BlockPos masterPos = board.masterPos();
